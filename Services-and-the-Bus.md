@@ -73,8 +73,9 @@ services.bus.topics;                       // what has been subscribed to
 | `record:updated` | the record | Status or meta changed |
 | `conversation:cleared` | `{ id }` | The transcript was emptied |
 | `daemon:idle` | `{ id }` | Generation finished, failed or was stopped |
-| `daemon:error` | `{ id, error }` | A turn failed |
+| `daemon:error` | `{ id, error, name }` | A turn failed (`error` is a string — plain data, so recordings survive JSON) |
 | `prompt:fill` | `{ text, send }` | Something wants text in the composer |
+| `config:changed` | `{ config, previous? }` | Services configuration changed at runtime |
 
 Emit your own freely; the namespace is yours. A prefix (`my-app:`) keeps them
 legible in the inspector.
@@ -88,6 +89,35 @@ services.bus.on('*', ({ topic, payload }) => console.log(topic, payload));
 Every topic, including ones that did not exist when the subscriber was written.
 This is how the inspector works, and it is worth knowing about for logging and
 analytics.
+
+### Recording and replay
+
+The wildcard is also what makes the bus recordable. The services element owns a
+`Recorder` that subscribes to `'*'` and captures every emission as plain data —
+`{ seq, at, topic, payload }` — snapshotted at emit time.
+
+```javascript
+services.recorder.start();
+await services.send('hello');
+services.recorder.stop();
+
+const json = services.recorder.export();   // mcs-recording@1, JSON-serializable
+recorder.import(json);                      // here or in another page entirely
+await recorder.replay();                    // re-emit instantly
+await recorder.replay({ pace: 'realtime' }); // or with the original timing
+```
+
+Two invariants keep a recording honest:
+
+- **Payloads are snapshotted**, so a streaming turn that keeps mutating after
+  `record:added` does not rewrite history retroactively.
+- **Every payload is JSON-safe** — including `daemon:error`, which carries the
+  error *message* rather than the live `Error`. A recording that cannot survive
+  `JSON.stringify` is not a recording, it is a memory leak with good intentions.
+
+Replay re-emits the events onto the bus, so components re-react exactly as they
+did live. That is what makes a recording a test fixture, a support artifact, or a
+demo script without any extra machinery.
 
 ### Always unsubscribe
 

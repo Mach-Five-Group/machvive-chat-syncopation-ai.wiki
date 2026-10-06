@@ -14,6 +14,26 @@ Nine elements. All tags are prefixed `machvive-chat-syncopation`.
 | [`-inspector`](#inspector) | `/inspector` | bus traffic |
 | [`-history`](#history) | `/history` | stored conversations |
 
+## Configuring any component
+
+Every element declares a `static configSchema` — one object that drives all three
+configuration paths identically:
+
+- **Attributes**, with HTML semantics (`persist`, `persist="false"`, `max-turns="200"`)
+- **The `config` object**: `element.config = { maxTurns: 50 }` overrides individual
+  keys and reflects them to the attributes
+- **Design state**: `state="design"` renders a form generated from the schema, and
+  edits apply live
+
+```js
+element.configSchema;   // { key: { type, default, label, description, options? } }
+element.config;         // resolved: schema defaults < attributes < object overrides
+```
+
+A change to the services element's configuration is announced on the bus as
+`config:changed`. See [Services and the Bus](Services-and-the-Bus#recording-and-replay)
+for the recorder.
+
 ---
 
 ## Services

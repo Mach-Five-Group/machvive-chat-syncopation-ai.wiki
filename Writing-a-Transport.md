@@ -143,22 +143,48 @@ volume in.
 
 ## Registering your transport
 
-The shipped `TRANSPORTS` map is module-private, so compose at the daemon instead:
-
 ```javascript
-import { Daemon } from '@machfivetechchicago/machvive-chat-syncopation-ai/services';
+const services = document.querySelector('machvive-chat-syncopation-services');
 
-class MyDaemon extends Daemon {
-  async send(text) {
-    if (this.busy) return null;
-    // …or override the transport lookup for your own names
-    return super.send(text);
-  }
-}
+services.registerTransport('anthropic', async function* (prompt, { config }) {
+  // …yield chunks…
+});
 ```
 
-In practice the simplest route is to drive the conversation yourself and skip the
-daemon entirely — it is a convenience, not a requirement:
+`registerTransport` selects what it registers, so that one call is enough. Pass
+`{ select: false }` to register without switching, and set
+`services.config.transport` later to choose between several:
+
+```javascript
+services.registerTransport('local', localTransport, { select: false });
+services.registerTransport('hosted', hostedTransport);
+
+// Route by device capability rather than by guessing.
+const canRunLocally = 'gpu' in navigator && await navigator.gpu?.requestAdapter();
+services.config.transport = canRunLocally ? 'local' : 'hosted';
+```
+
+`services.daemon.transports` lists every selectable name, built-ins included.
+Registering a name that already exists replaces it, which is how you override
+`remote` rather than inventing a parallel one.
+
+### Prefer this over driving the conversation yourself
+
+You *can* add records directly, and for a one-off fixture that is fine. But the
+daemon coordinates everything around a turn, and a page that bypasses it loses all
+of it:
+
+| | Registered transport | Hand-driven |
+| --- | --- | --- |
+| Refuses a second concurrent send | yes | you implement it |
+| `stop()` keeps the partial text | yes | you implement it |
+| A throwing transport becomes a visible error record | yes | you implement it |
+| `daemon:idle` fires | yes | **no** — the composer's **Stop** never turns back into **Send** |
+
+That last row is the one that bites. A surface wired by hand looks correct until
+someone sends a message and the button stays on Stop for the rest of the session.
+
+If you still want to drive it directly:
 
 ```javascript
 const { conversation } = services;
@@ -179,9 +205,6 @@ async function ask(text) {
   }
 }
 ```
-
-Every component renders this correctly, because this is exactly what the daemon
-does.
 
 ## Recording what a turn cost
 
