@@ -52,6 +52,31 @@ if (!services) return;                            // render an explanation
 `findServices(node)` is the synchronous version, for when you know the tree is
 built.
 
+## The surface state
+
+A surface has one state, owned by the services element and inherited by every
+component it governs — so the canvas can never be in design mode while the prompt
+is not. Set it as `data-chat-state` on the services element (or on the container,
+which mirrors it down), or from page code:
+
+```javascript
+services.state;                 // 'enabled' | 'disabled' | 'loading' | 'design'
+services.state = 'loading';     // reflects to data-chat-state, announces the change
+services.bus.on('state:changed', ({ from, to }) => { /* … */ });
+```
+
+| State | Behaviour |
+| --- | --- |
+| `enabled` | Normal operation |
+| `disabled` | Static and read-only — the composer is inert, the surface dims |
+| `loading` | Behavioral — a progress indication, and the composer stays editable and cancellable. This is the daemon's startup/turn flow made visible, not a dim |
+| `design` | Each component renders the isomorphic form for its own schema |
+
+The state is explicit, never blank: an absent or unrecognized value warns and falls
+back to `enabled`, so a typo surfaces as a console message rather than a mysteriously
+working-or-not surface. Because it lives on the services element, two surfaces on one
+page transition independently.
+
 ## The bus
 
 ```javascript
@@ -76,6 +101,9 @@ services.bus.topics;                       // what has been subscribed to
 | `daemon:error` | `{ id, error, name }` | A turn failed (`error` is a string — plain data, so recordings survive JSON) |
 | `prompt:fill` | `{ text, send }` | Something wants text in the composer |
 | `config:changed` | `{ config, previous? }` | Services configuration changed at runtime |
+| `state:changed` | `{ from, to }` | The surface state changed (see below) |
+| `daemon:busy` | `{ id }` | A turn started generating |
+| `theme:registered` | `{ name }` | A motif was registered at runtime |
 
 Emit your own freely; the namespace is yours. A prefix (`my-app:`) keeps them
 legible in the inspector.

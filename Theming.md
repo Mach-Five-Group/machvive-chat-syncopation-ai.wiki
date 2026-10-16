@@ -52,37 +52,43 @@ Layout tokens: `--mcs-height` (container, `32rem`),
 
 ## Dark mode
 
-Follows `prefers-color-scheme` with no configuration. Override per element:
+Theming is *scope*, and it inherits down the page. Set the scheme anywhere — the
+nearest scoped ancestor wins, so one page can hold a dark surface and a light one:
 
 ```html
-<machvive-chat-syncopation theme="dark">
-<machvive-chat-syncopation theme="light">
+<body data-mcs-theme="light">
+  <section data-mcs-theme="dark">
+    <machvive-chat-syncopation></…>                    <!-- dark, from the section -->
+    <machvive-chat-syncopation data-mcs-theme="light"></…>  <!-- light, overriding -->
+  </section>
+</body>
 ```
 
-An explicit choice wins in either direction — `theme="dark"` is dark on a light OS,
-and `theme="light"` is light on a dark one.
+With no scope attribute anywhere, `prefers-color-scheme` decides. There is no
+per-component theme logic — the component reads whatever token the nearest scope
+set, and that is the whole mechanism.
 
 ### The cascade order is load-bearing
 
 ```css
-:host { /* light tokens */ }
+:root { /* light tokens (the OS-light default) */ }
 
 @media (prefers-color-scheme: dark) {
-  :host(:not([theme="light"])) { /* dark tokens */ }
+  :root:not([data-mcs-theme]) { /* dark tokens */ }
 }
 
-:host([theme="dark"]) { /* dark tokens, again */ }
-:host([theme="light"]) { /* light tokens, again */ }
+[data-mcs-theme="light"] { /* light tokens, again */ }
+[data-mcs-theme="dark"]  { /* dark tokens, again */ }
 ```
 
 Three things are doing work here, and a test asserts the ordering:
 
-1. The `:not([theme="light"])` guard inside the media query is what lets a page
-   force light on a dark OS.
-2. `:host([theme="dark"])` comes **after** the media query. At equal specificity
-   later wins, so declaring it earlier would make an explicit dark choice lose in a
-   light OS — silently, and only for some users.
-3. `color-scheme: light dark` must stay declared, or the browser paints light
+1. The `:not([data-mcs-theme])` guard inside the media query is what lets a scoped
+   choice win over the OS.
+2. The explicit `[data-mcs-theme]` scopes come **after** the media query. At equal
+   specificity later wins, so declaring them earlier would make a scoped choice lose
+   to the OS — silently, and only for some users.
+3. `color-scheme` must stay declared on each scope, or the browser paints light
    scrollbars, select popups and checkboxes onto a dark panel.
 
 ## Four rules with shipped defects behind them
@@ -90,11 +96,13 @@ Three things are doing work here, and a test asserts the ordering:
 If you add a component or restyle one, these are not style preferences. Each one is
 a bug that reached production in this family of packages.
 
-### 1. Interpolate `THEME_CSS`; never redefine a token locally
+### 1. Read tokens; never *set* a public token on `:host`
 
-A second copy of the palette drifts from the first, and the drift is invisible until
-someone switches themes. A test strips `THEME_CSS` from each component and fails on
-any remaining `--mcs-*` definition.
+A component reads `var(--mcs-bg, <fallback>)` — the token inherits from the nearest
+scope, the fallback covers a page with no scope at all. The one thing a component
+must not do is set a public `--mcs-*` token on its own `:host`: `:host` outranks
+the page's `:root` on specificity, so a literal there silently overrides the very
+configuration drag-and-drop depends on. A test fails on any `:host { --mcs-*: … }`.
 
 ### 2. Form controls need an explicit `color`
 
@@ -140,7 +148,7 @@ for (const colorScheme of ['light', 'dark']) {
     const page = await browser.newPage({ colorScheme });
     await page.goto('http://localhost:4173/');
     if (theme) await page.evaluate((t) => {
-      document.querySelector('machvive-chat-syncopation').setAttribute('theme', t);
+      document.querySelector('machvive-chat-syncopation').setAttribute('data-mcs-theme', t);
     }, theme);
 
     const ratio = await page.evaluate(() => {
@@ -164,5 +172,35 @@ scrolling. If you add motion, honour it — a test fails on any `animation:` or
 
 Focus uses `:focus-visible` with a 2px `--mcs-accent` outline and an offset, because
 the UA default ring disappears against a dark surface.
+
+## Motifs
+
+A *theme* answers "bright or dark". A *motif* answers "what personality" — a named
+bundle of the same `--mcs-*` tokens, with a light set and a dark set. Motif is its
+own scope attribute, orthogonal to the scheme:
+
+```html
+<machvive-chat-syncopation data-mcs-motif="artdeco">                    <!-- light or dark follows the scheme -->
+<machvive-chat-syncopation data-mcs-motif="artdeco" data-mcs-theme="dark">  <!-- forced dark -->
+```
+
+Built-ins: `corp`, `artdeco`. Register your own like a transport — no forking:
+
+```js
+services.registerTheme('brand', {
+  light: { accent: '#123456', 'accent-fg': '#ffffff', radius: '8px' },
+  dark:  { accent: '#6ea8ff', 'accent-fg': '#0b1220', radius: '8px' }
+});
+```
+
+A motif may only set tokens the theme defines (a test rejects invented tokens), and
+the scheme scope picks which set is in force. Motif scope rules live in the hoisted
+theme stylesheet alongside the base ones, so a motif is just another scope. Each
+motif also sets the scrollbar tokens (`scroll-track`, `scroll-thumb`,
+`scroll-thumb-hover`) so the canvas scrollbar follows the motif. Registration
+announces `theme:registered` on the bus.
+
+Each motif palette needs the contrast audit above, per light/dark set — a motif is
+not done when its colours look right, it is done when they measure right.
 
 Next: [Data Agency](Data-Agency).
