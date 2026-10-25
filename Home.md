@@ -26,6 +26,7 @@ No framework. No build step. No runtime dependencies. No model.
 **Understanding it**
 - [Design Decisions](Design-Decisions) — behaviours that look like bugs and are not
 - [Testing a Chat Surface](Testing-a-Chat-Surface) — jsdom's blind spots and the two traps that cost us a day
+- [Lit Service Layer Migration](Lit-Service-Layer-Migration) — proposed TypeScript/Lit service architecture, lifecycle contracts, and platform validation gates
 
 **Elsewhere**
 - [npm package](https://www.npmjs.com/package/@machfivetechchicago/machvive-chat-syncopation-ai)

@@ -10,6 +10,35 @@ async function* myTransport(prompt, { config }) {
 }
 ```
 
+## The context a transport receives
+
+The daemon calls your transport as `transport(prompt, context)`. Beyond `config`,
+the context carries two things that make a real binding possible:
+
+| Field | What it is | Why |
+| --- | --- | --- |
+| `history` | A **copy** of the transcript (every record so far) | Shape prior turns into the model's context. Read-only — mutating it cannot touch the transcript. |
+| `signal` | An `AbortSignal` | Pass it to `fetch` so **Stop** cancels an in-flight stream instead of leaving it running. |
+
+```javascript
+async function* myTransport(prompt, { config, history, signal }) {
+  const messages = [
+    ...history.map((r) => ({ role: r.role, content: r.text })),
+    { role: 'user', content: prompt }
+  ];
+  const response = await fetch(config.endpoint, {
+    method: 'POST',
+    signal,                       // stop() aborts the request
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ model: config.model, messages, stream: true })
+  });
+  // …stream chunks…
+}
+```
+
+`history` carrying prior turns is what turns a stateless echo into a conversation —
+the model sees the thread, not just the latest line.
+
 Three transports ship: `echo` (repeats what you said, for building UI before a model
 exists), `local` (a stub for a browser-resident model), and `remote` (a stub for a
 server). The stubs are stubs on purpose — see
