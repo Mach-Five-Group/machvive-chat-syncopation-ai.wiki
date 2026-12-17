@@ -1,6 +1,6 @@
 # Portfolio user analytics
 
-**High-level design for Salesforce applications** · Team review draft · 15 December 2026
+**High-level design for Salesforce applications** · Team review draft · 16 December 2026
 
 When someone removes a KPI card after giving a thumbs down, the team should be able to tell which card received the feedback, whether the application was offline and what changed next. Today’s Lit EventBus provides a common place to observe that sequence across applications.
 
@@ -22,7 +22,7 @@ The platform team owns the event vocabulary, queue, transport interface and sche
 
 ### Reading guide
 
-Pages 2–3 define instrumentation and context. Pages 4–5 cover delivery, storage and capacity. Pages 6–7 cover privacy and playback. Pages 8–9 describe optional experiments and reporting. Page 10 lists rollout criteria and decisions for review. Pages 11–17 contain the architecture and data model diagrams. Page 18 defines card visibility timing.
+Pages 2–3 define instrumentation and context. Pages 4–5 cover delivery, storage and capacity. Pages 6–7 cover privacy and playback. Pages 8–9 describe optional experiments and reporting. Page 10 lists rollout criteria and decisions for review. Pages 11–17 contain the architecture and data model diagrams. Page 18 covers viewport timing and heat maps.
 
 ---
 
@@ -249,7 +249,7 @@ Feature flags may reuse targeting for staged releases, holdouts and rollback. Ke
 | Audience | Measures and interpretation |
 |---|---|
 | Product owners | Sessions, active time, adoption by app version and repeat usage where identity policy allows. Separate production from test environments. |
-| Dashboard designers | Visible seconds per card and session, repeat views, deliberate expansion, removal, addition, promotion, demotion, restoration and time to first customization. |
+| Dashboard designers | Card visibility heat maps, repeat views, deliberate expansion, removal, addition, promotion, demotion, restoration and time to first customization. |
 | UX researchers | Feedback participation, positive share among votes, events preceding a negative vote and time to a later positive vote in the same scope. |
 | Support teams | Failed actions, repeated toggles, offline intervals and incomplete workflows. Review permitted sessions filtered by component and context. |
 | Platform operators | Accepted, rejected, duplicate and dropped events, queue depth, delivery latency, storage growth, replay gaps and sampling coverage. |
@@ -615,9 +615,9 @@ flowchart TD
 
 ---
 
-## 18 / Time in the viewport
+## 18 / Card visibility heat maps
 
-Measure how long each KPI card is visible while its tab is in the foreground. Use a stable card instance key within the dashboard so reordering preserves identity and duplicate cards remain distinguishable.
+IntersectionObserver supports card-level heat maps by measuring time in view. A stable instance key follows each KPI card through reordering and distinguishes duplicate cards.
 
 > Proposed default: count time while at least 50% of the card’s area intersects the viewport and the document is visible. This measures an opportunity to see the card. It cannot establish attention or detect every overlay.
 
@@ -636,7 +636,11 @@ Use IntersectionObserver with the browser viewport as root, zero margin and the 
 
 Accumulate duration locally. At each normal flush, emit only new card_visible_time deltas with Visible_MS__c, Interval_Count__c, card key, state and policy version. Carry the open interval forward from the cutoff without counting another entry. Retry with the same event ID. Offline time still qualifies. Aggregate-only mode retains grouped counters without session keys.
 
-Sum unique deltas per card per session. Report median visible seconds across eligible sessions, including measured zeroes. Treat missing observations as unknown. Cards can overlap in time. Keep experiment exposure separate from duration.
+### Reading the heat map
+
+Shade each card by average visible seconds per eligible session. Divide deduplicated visible time by sessions where the card was available and measured, including zero views. Show missing data in gray. Display seconds and sample size alongside the color scale. Suppress small groups.
+
+Compare equivalent layouts and viewport sizes. For a position heat map, split time when cards move and record the layout slot on each delta. A darker tile means longer exposure, not more clicks or proven attention.
 
 ### Acceptance example
 
